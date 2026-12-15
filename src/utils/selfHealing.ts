@@ -63,7 +63,12 @@ export function isSafeMediaUrl(url: string | undefined): boolean {
   if (!url) return true;
   const trimmed = url.trim();
   if (!trimmed) return true;
-  if (trimmed.startsWith('/src/assets/images/') && !trimmed.includes('..')) {
+  if (
+    (trimmed.startsWith('/src/assets/images/') ||
+      trimmed.startsWith('./src/assets/images/') ||
+      trimmed.startsWith('src/assets/images/')) &&
+    !trimmed.includes('..')
+  ) {
     return true;
   }
   try {

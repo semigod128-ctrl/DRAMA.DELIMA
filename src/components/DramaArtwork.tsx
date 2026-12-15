@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Drama } from '../types/drama';
+import { resolveAssetUrl } from '../utils/assets';
 import {
   isPosterMarkedBroken,
   isSafeMediaUrl,
@@ -109,12 +110,13 @@ export function DramaArtwork({
     isSafeMediaUrl(drama.posterUrl) &&
     !posterFailed &&
     !isPosterMarkedBroken(drama.posterUrl)
-      ? drama.posterUrl
+      ? resolveAssetUrl(drama.posterUrl)
       : '';
 
-  const validStill =
+  const validStill = resolveAssetUrl(
     (drama.imageUrl && isSafeMediaUrl(drama.imageUrl) && !stillFailed ? drama.imageUrl : '') ||
-    (fallbackHeroImage && !stillFailed ? fallbackHeroImage : '');
+      (fallbackHeroImage && !stillFailed ? fallbackHeroImage : '')
+  );
 
   // Mode 1: Widescreen Hero prefers editorial landscape photography (with inset web poster thumbnail when available)
   if (preferLandscape && validStill) {
@@ -128,6 +130,7 @@ export function DramaArtwork({
           alt={`${drama.title} — ${drama.region} drama editorial still`}
           referrerPolicy="no-referrer"
           loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           onError={() => setStillFailed(true)}
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
         />
@@ -142,8 +145,9 @@ export function DramaArtwork({
               alt={`${drama.title} official television poster`}
               referrerPolicy="no-referrer"
               loading="eager"
+              decoding="async"
               onError={() => {
-                markPosterBroken(validPoster);
+                markPosterBroken(drama.posterUrl || validPoster);
                 setPosterFailed(true);
               }}
               className="h-full w-full object-cover object-top"
@@ -177,8 +181,9 @@ export function DramaArtwork({
             alt={`${drama.title} — official ${drama.region} drama poster`}
             referrerPolicy="no-referrer"
             loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
             onError={() => {
-              markPosterBroken(validPoster);
+              markPosterBroken(drama.posterUrl || validPoster);
               setPosterFailed(true);
             }}
             className="h-full w-full object-cover object-top"
@@ -203,6 +208,7 @@ export function DramaArtwork({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 opacity-25 blur-md"
         />
         <div
@@ -218,8 +224,9 @@ export function DramaArtwork({
               alt={`${drama.title} — official ${drama.region} drama poster`}
               referrerPolicy="no-referrer"
               loading={priority ? 'eager' : 'lazy'}
+              decoding="async"
               onError={() => {
-                markPosterBroken(validPoster);
+                markPosterBroken(drama.posterUrl || validPoster);
                 setPosterFailed(true);
               }}
               className="h-full w-full object-cover object-top"
@@ -250,6 +257,7 @@ export function DramaArtwork({
           alt={`${drama.title} — ${drama.region} drama editorial still`}
           referrerPolicy="no-referrer"
           loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           onError={() => setStillFailed(true)}
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
         />

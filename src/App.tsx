@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
 import { DRAMAS } from './data/dramas';
 import type {
   ActiveTab,
@@ -27,6 +28,7 @@ import {
   loadGridPreferences,
   saveGridPreferences,
 } from './utils/gridPreferences';
+import { buildHashRoute, parseHashRoute } from './utils/hashRouter';
 import {
   buildDramaDedupeKey,
   buildExistingDramaKeys,
@@ -141,12 +143,19 @@ export default function App() {
   const regionCounts = useMemo(() => countByRegion(allDramas), [allDramas]);
   const countrySummaries = useMemo(() => buildCountryGenreIndex(allDramas), [allDramas]);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('discover');
+  const initialRoute = useMemo(
+    () => parseHashRoute(typeof window !== 'undefined' ? window.location.hash : ''),
+    []
+  );
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab);
   const [dayOffset, setDayOffset] = useState<number>(0);
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
   const [gridPrefs, setGridPrefs] = useState<GridPreferences>(() => loadGridPreferences());
   const [feedRegion, setFeedRegion] = useState<RegionFilter>('All');
-  const [selectedDrama, setSelectedDrama] = useState<Drama | null>(null);
+  const [selectedDrama, setSelectedDrama] = useState<Drama | null>(() =>
+    initialRoute.dramaId ? dramasById.get(initialRoute.dramaId) ?? null : null
+  );
   const [maintenanceOpen, setMaintenanceOpen] = useState<boolean>(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
@@ -170,6 +179,85 @@ export default function App() {
   const [user, setUser] = useState<CloudUser | null>(null);
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [notice, setNotice] = useState<string>('');
+  const [toast, setToast] = useState<string>('');
+  const toastTimerRef = useRef<number | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState<boolean>(false);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast('');
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  // Hash-based routing for GitHub Pages deep-linking & native browser Back/Forward support
+  useEffect(() => {
+    const syncFromHash = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      if (parsed.dramaId) {
+        const match = dramasByIdRef.current.get(parsed.dramaId);
+        if (match) {
+          setSelectedDrama(match);
+          return;
+        }
+      }
+      setSelectedDrama(null);
+      setActiveTab(parsed.tab);
+    };
+
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
+  }, []);
+
+  // Subtle Back-to-Top trigger on deep catalog scrolling + "/" quick-search shortcut
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 560);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === '/' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !(
+          document.activeElement instanceof HTMLInputElement ||
+          document.activeElement instanceof HTMLTextAreaElement ||
+          document.activeElement instanceof HTMLSelectElement ||
+          (document.activeElement instanceof HTMLElement &&
+            document.activeElement.isContentEditable)
+        )
+      ) {
+        event.preventDefault();
+        setActiveTab('discover');
+        window.setTimeout(() => {
+          const el = document.getElementById('catalog-search');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+          }
+        }, 40);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('keydown', onKeyDown);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync theme to documentElement + meta theme-color
   useEffect(() => {
@@ -368,6 +456,7 @@ export default function App() {
 
   const handleToggleWatchlist = useCallback(
     (drama: Drama) => {
+      const wasSaved = savedIds.has(drama.id);
       setWatchlist((prev) => {
         const exists = prev.some((e) => e.dramaId === drama.id);
         let next: WatchlistEntry[];
@@ -404,8 +493,13 @@ export default function App() {
         }
         return next;
       });
+      showToast(
+        wasSaved
+          ? `Removed "${drama.title}" from your watchlist`
+          : `Saved "${drama.title}" to your watchlist`
+      );
     },
-    [dramasById, user]
+    [dramasById, savedIds, showToast, user]
   );
 
   const handleUpdateWatchlistEntry = useCallback(
@@ -493,8 +587,29 @@ export default function App() {
     return { clearedPosters };
   }, []);
 
+  const handleOpenDrama = useCallback((drama: Drama) => {
+    setSelectedDrama(drama);
+    const nextHash = buildHashRoute(activeTab, drama.id);
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+  }, [activeTab]);
+
+  const handleCloseDrama = useCallback(() => {
+    setSelectedDrama(null);
+    const nextHash = buildHashRoute(activeTab);
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [activeTab]);
+
   const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setSelectedDrama(null);
     setActiveTab(tab);
+    const nextHash = buildHashRoute(tab);
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -543,7 +658,7 @@ export default function App() {
               dayOffset={dayOffset}
               onStepDay={(delta) => setDayOffset((prev) => prev + delta)}
               onResetToday={() => setDayOffset(0)}
-              onOpenDetail={setSelectedDrama}
+              onOpenDetail={handleOpenDrama}
               isSaved={savedIds.has(dailyPick.id)}
               onToggleWatchlist={handleToggleWatchlist}
             />
@@ -566,7 +681,7 @@ export default function App() {
                   country: 'All',
                 }))
               }
-              onOpenDetail={setSelectedDrama}
+              onOpenDetail={handleOpenDrama}
             />
 
             <CatalogSection
@@ -591,7 +706,7 @@ export default function App() {
                 setGridPrefs((prev) => ({ ...prev, ...patch }))
               }
               onResetGridPrefs={() => setGridPrefs({ ...DEFAULT_GRID_PREFERENCES })}
-              onOpenDetail={setSelectedDrama}
+              onOpenDetail={handleOpenDrama}
               onToggleWatchlist={handleToggleWatchlist}
               onAddWebDramas={handleAddWebDramas}
             />
@@ -605,7 +720,7 @@ export default function App() {
             onChangeRegion={setFeedRegion}
             dramasById={dramasById}
             savedIds={savedIds}
-            onOpenDetail={setSelectedDrama}
+            onOpenDetail={handleOpenDrama}
             onToggleWatchlist={handleToggleWatchlist}
           />
         )}
@@ -618,7 +733,7 @@ export default function App() {
             authBusy={authBusy}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
-            onOpenDetail={setSelectedDrama}
+            onOpenDetail={handleOpenDrama}
             onUpdateEntry={handleUpdateWatchlistEntry}
             onRemoveEntry={handleRemoveWatchlistEntry}
             onBrowseCatalog={() => handleSelectTab('discover')}
@@ -638,11 +753,24 @@ export default function App() {
         onSelectTab={handleSelectTab}
       />
 
+      {showBackToTop && !selectedDrama && (
+        <button
+          type="button"
+          data-testid="back-to-top-btn"
+          aria-label="Scroll back to top"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed right-4 bottom-20 sm:bottom-6 sm:right-6 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full border border-stone-300 dark:border-stone-700 bg-white/95 dark:bg-[#181A1E]/95 text-stone-800 dark:text-stone-100 shadow-lg backdrop-blur-sm hover:border-[#1D3A72] hover:text-[#1D3A72] dark:hover:border-[#8AB0F4] dark:hover:text-[#8AB0F4] transition-all active:scale-95"
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+
       <DramaDetailDialog
         drama={selectedDrama}
         isSaved={selectedDrama ? savedIds.has(selectedDrama.id) : false}
-        onClose={() => setSelectedDrama(null)}
+        onClose={handleCloseDrama}
         onToggleWatchlist={handleToggleWatchlist}
+        onShareFeedback={showToast}
       />
 
       <MaintenanceDialog
@@ -652,6 +780,17 @@ export default function App() {
         onAutoHeal={handleManualAutoHeal}
         onResetCaches={handleResetCaches}
       />
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="ux-toast"
+          className="fixed left-1/2 -translate-x-1/2 bottom-20 sm:bottom-6 z-[60] max-w-[90vw] rounded-md border border-stone-700 dark:border-stone-600 bg-stone-950/95 dark:bg-stone-100/95 px-4 py-2.5 text-xs font-medium text-white dark:text-stone-950 shadow-xl backdrop-blur-sm"
+        >
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

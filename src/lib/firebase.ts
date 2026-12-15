@@ -111,10 +111,10 @@ export function describeAuthError(error: unknown): { silent: boolean; message: s
     };
   }
   if (lower.includes('unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
     return {
       silent: false,
-      message:
-        'This preview domain is not yet listed in Firebase Authorized Domains. Your watchlist remains saved locally.',
+      message: `Your watchlist works locally right away. To enable Google cloud sync on ${host}, add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`,
     };
   }
   if (lower.includes('operation-not-allowed')) {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, ExternalLink, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, ExternalLink, Share2, X } from 'lucide-react';
 import type { Drama } from '../types/drama';
 import { formatDubSummary } from '../utils/catalog';
+import { buildShareableDramaUrl } from '../utils/hashRouter';
 import {
   formatBroadcastDaysAndTime,
   formatViewerLocalSlot,
@@ -14,6 +15,7 @@ interface DramaDetailDialogProps {
   isSaved: boolean;
   onClose: () => void;
   onToggleWatchlist: (drama: Drama) => void;
+  onShareFeedback?: (message: string) => void;
 }
 
 export function DramaDetailDialog({
@@ -21,9 +23,11 @@ export function DramaDetailDialog({
   isSaved,
   onClose,
   onToggleWatchlist,
+  onShareFeedback,
 }: DramaDetailDialogProps) {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!drama) return;
@@ -50,9 +54,37 @@ export function DramaDetailDialog({
     };
   }, [drama, onClose]);
 
+  useEffect(() => {
+    setCopied(false);
+  }, [drama?.id]);
+
   if (!drama) {
     return null;
   }
+
+  const handleShare = async () => {
+    const shareUrl = buildShareableDramaUrl(window.location.href, drama.id);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = shareUrl;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
+      setCopied(true);
+      onShareFeedback?.(`Copied share link for ${drama.title}`);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      onShareFeedback?.('Share URL ready in your browser address bar');
+    }
+  };
 
   const slotText = formatBroadcastDaysAndTime(drama.broadcastSlot);
   const localSlotText = formatViewerLocalSlot(drama.broadcastSlot, now);
@@ -147,6 +179,25 @@ export function DramaDetailDialog({
                 <>
                   <Bookmark className="h-4 w-4" aria-hidden="true" />
                   <span>Save to watchlist</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="share-drama-btn"
+              onClick={handleShare}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#181A1E] text-stone-800 dark:text-stone-200 hover:border-[#1D3A72] hover:text-[#1D3A72] dark:hover:border-[#8AB0F4] dark:hover:text-[#8AB0F4] transition-colors whitespace-nowrap"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                  <span>Link copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Share link</span>
                 </>
               )}
             </button>
@@ -288,6 +339,18 @@ export function DramaDetailDialog({
                 <Bookmark className="h-4 w-4" aria-hidden="true" />
                 <span>Save to watchlist</span>
               </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label={`Copy share link for ${drama.title}`}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 active:scale-[0.98] shrink-0"
+          >
+            {copied ? (
+              <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+            ) : (
+              <Share2 className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
           <button

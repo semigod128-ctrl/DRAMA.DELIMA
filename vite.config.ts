@@ -6,14 +6,17 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative base ensures built assets resolve cleanly on GitHub Pages
+    // project subpaths (https://<user>.github.io/<repo>/), custom domains,
+    // and root deployments alike without hardcoded repo names.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/, emits .nojekyll and 404.html for GitHub Pages
+      // so static assets and direct route hits resolve cleanly in production builds.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'github-pages-static-finalize',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
@@ -30,6 +33,16 @@ export default defineConfig(() => {
             const destFile = path.resolve(distDir, staticFile);
             if (fs.existsSync(distDir) && fs.existsSync(srcFile)) {
               fs.copyFileSync(srcFile, destFile);
+            }
+          }
+          if (fs.existsSync(distDir)) {
+            // Prevent GitHub Pages Jekyll from skipping underscored assets
+            fs.writeFileSync(path.resolve(distDir, '.nojekyll'), '');
+            // Provide SPA fallback page so non-hash paths never show GitHub's generic 404
+            const indexHtml = path.resolve(distDir, 'index.html');
+            const notFoundHtml = path.resolve(distDir, '404.html');
+            if (fs.existsSync(indexHtml)) {
+              fs.copyFileSync(indexHtml, notFoundHtml);
             }
           }
         },
