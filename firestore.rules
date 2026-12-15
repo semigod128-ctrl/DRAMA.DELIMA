@@ -1,0 +1,261 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0 / Global Safety Net: Deny all unmatched paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Global Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Pillar 2: Validation Blueprints (synchronized with firebase-blueprint.json)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'photoURL',
+          'theme',
+          'defaultRegion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'theme',
+          'defaultRegion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.theme is string
+        && data.theme in ['light', 'dark', 'system']
+        && data.defaultRegion is string
+        && data.defaultRegion in ['All', 'Pakistani', 'Turkish', 'Middle Eastern']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchlistItem(data, userId, dramaId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'dramaId',
+          'title',
+          'region',
+          'country',
+          'year',
+          'episodes',
+          'rating',
+          'network',
+          'swatch',
+          'imageUrl',
+          'genres',
+          'dubs',
+          'watchStatus',
+          'userRating',
+          'episodesWatched',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'dramaId',
+          'title',
+          'region',
+          'country',
+          'year',
+          'episodes',
+          'rating',
+          'network',
+          'swatch',
+          'imageUrl',
+          'genres',
+          'dubs',
+          'watchStatus',
+          'userRating',
+          'episodesWatched',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.dramaId)
+        && data.dramaId == dramaId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.region is string
+        && data.region in ['Pakistani', 'Turkish', 'Middle Eastern']
+        && data.country is string
+        && data.country.size() >= 1
+        && data.country.size() <= 64
+        && data.year is int
+        && data.year >= 1950
+        && data.year <= 2035
+        && data.episodes is int
+        && data.episodes >= 1
+        && data.episodes <= 2000
+        && data.rating is number
+        && data.rating >= 0
+        && data.rating <= 10
+        && data.network is string
+        && data.network.size() >= 1
+        && data.network.size() <= 120
+        && data.swatch is string
+        && data.swatch.size() == 7
+        && data.swatch.matches('^#[0-9a-fA-F]{6}$')
+        && data.imageUrl is string
+        && data.imageUrl.size() <= 500
+        && data.genres is list
+        && data.genres.size() <= 8
+        && (data.genres.size() == 0 || (data.genres[0] is string && data.genres[0].size() <= 40))
+        && data.dubs is list
+        && data.dubs.size() <= 4
+        && (data.dubs.size() == 0 || (data.dubs[0] is string && data.dubs[0].size() <= 40))
+        && data.watchStatus is string
+        && data.watchStatus in ['plan', 'watching', 'completed', 'dropped']
+        && data.userRating is int
+        && data.userRating >= 0
+        && data.userRating <= 10
+        && data.episodesWatched is int
+        && data.episodesWatched >= 0
+        && data.episodesWatched <= 2000
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Named Action Helpers for UserProfile updates
+    function isThemePreferenceUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt']);
+    }
+
+    function isRegionPreferenceUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['defaultRegion', 'updatedAt']);
+    }
+
+    function isProfileSyncUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+    }
+
+    // Named Action Helpers for WatchlistItem updates
+    function isWatchlistTrackingUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'watchStatus',
+        'userRating',
+        'episodesWatched',
+        'notes',
+        'updatedAt'
+      ]);
+    }
+
+    // Collection 1: Private User Profiles & Preferences (strictly owner-only, no enumeration)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isThemePreferenceUpdate()
+          || isRegionPreferenceUpdate()
+          || isProfileSyncUpdate()
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // Collection 2: User's Personal Cloud Watchlist Subcollection (Master Gate enforced)
+      match /watchlist/{dramaId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(dramaId)
+          && isOwner(userId)
+          && userProfileExists(userId);
+
+        allow list: if isSignedIn()
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && userProfileExists(userId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(dramaId)
+          && isOwner(userId)
+          && isValidWatchlistItem(incoming(), userId, dramaId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(dramaId)
+          && isOwner(userId)
+          && isValidWatchlistItem(incoming(), userId, dramaId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dramaId == existing().dramaId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWatchlistTrackingUpdate()
+          && userProfileExists(userId);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(dramaId)
+          && isOwner(userId)
+          && userProfileExists(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "DRAMA.DELIMA",
+  "description": "A static editorial pakistani, Turkish and middle East dramas dubbed in Urdu and English recommendation guide with a daily pick, searchable catalog, genre filtering, and daily feed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

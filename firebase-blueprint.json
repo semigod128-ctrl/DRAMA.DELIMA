@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated reader profile metadata and saved UI preferences for DRAMA.DELIMA. Strictly private to the owning user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the account menu.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL from Google Sign-In, or empty string.",
+          "maxLength": 500
+        },
+        "theme": {
+          "type": "string",
+          "description": "Saved light/dark theme preference.",
+          "enum": ["light", "dark", "system"]
+        },
+        "defaultRegion": {
+          "type": "string",
+          "description": "Preferred regional drama filter.",
+          "enum": ["All", "Pakistani", "Turkish", "Middle Eastern"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "theme",
+        "defaultRegion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "A single Pakistani, Turkish, or Middle Eastern drama saved in a user's personal watchlist with progress, rating, and notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this watchlist entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dramaId": {
+          "type": "string",
+          "description": "Stable DRAMA.DELIMA identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the drama.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "region": {
+          "type": "string",
+          "description": "Drama regional category.",
+          "enum": ["Pakistani", "Turkish", "Middle Eastern"]
+        },
+        "country": {
+          "type": "string",
+          "description": "Country or countries of production.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "year": {
+          "type": "integer",
+          "description": "Premiere year (1950 to 2035)."
+        },
+        "episodes": {
+          "type": "integer",
+          "description": "Total episode count (1 to 2000)."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Editorial catalog rating from 0 to 10."
+        },
+        "network": {
+          "type": "string",
+          "description": "Original broadcast network.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "swatch": {
+          "type": "string",
+          "description": "Hex archival plate color.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional local or HTTPS artwork path, or empty string.",
+          "maxLength": 500
+        },
+        "genres": {
+          "type": "array",
+          "description": "Up to 8 genre labels (each string max 40 chars)."
+        },
+        "dubs": {
+          "type": "array",
+          "description": "Up to 4 dub/subtitle labels (each string max 40 chars)."
+        },
+        "watchStatus": {
+          "type": "string",
+          "description": "User's personal watch tracking status.",
+          "enum": ["plan", "watching", "completed", "dropped"]
+        },
+        "userRating": {
+          "type": "integer",
+          "description": "Personal score from 0 (unrated) to 10."
+        },
+        "episodesWatched": {
+          "type": "integer",
+          "description": "Count of episodes watched (0 to 2000)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Personal editorial or episode note.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the drama was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "dramaId",
+        "title",
+        "region",
+        "country",
+        "year",
+        "episodes",
+        "rating",
+        "network",
+        "swatch",
+        "imageUrl",
+        "genres",
+        "dubs",
+        "watchStatus",
+        "userRating",
+        "episodesWatched",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private reader profile and UI preferences. Strictly owner-only access."
+    },
+    "/users/{userId}/watchlist/{dramaId}": {
+      "schema": {
+        "$ref": "#/entities/WatchlistItem"
+      },
+      "description": "Authenticated reader's saved dramas with watch status, rating, episode progress, and notes."
+    }
+  }
+}
